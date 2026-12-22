@@ -9,8 +9,6 @@ const PROBLEMS = {
   'no-key': 'Kunci API belum diisi.',
   key: 'Kunci API ditolak. Periksa di Pengaturan.',
   model: 'Model tidak ditemukan. Periksa nama model di Pengaturan.',
-  quota: 'Kuota Gemini habis atau terlalu cepat. Coba lagi nanti.',
-  budget: 'Batas harian tercapai. Ubah di Pengaturan bila perlu.',
   offline: 'Terjemahan di perangkat gagal. Sambungkan internet untuk mengunduh model bahasa, lalu coba lagi.',
 };
 
@@ -49,6 +47,9 @@ export function TranslationBar({ status, onStart, onRedo, onStop, onToggle }: Pr
         ) : null}
         <IconButton icon="close" label={status.phase === 'working' ? 'Batalkan' : 'Tutup terjemahan'} onPress={onStop} />
       </View>
+      {status.fallback ? (
+        <Text className="text-sm text-muted">Kuota Gemini habis. Diterjemahkan di HP, kualitasnya lebih rendah.</Text>
+      ) : null}
       {needsSettings ? (
         <Button label="Buka Pengaturan" variant="secondary" onPress={() => router.push('/settings')} />
       ) : status.phase === 'done' && (status.failed > 0 || status.total === 0) ? (

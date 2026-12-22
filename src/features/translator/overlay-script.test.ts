@@ -128,4 +128,27 @@ describe('overlay script', () => {
     ct().stop();
     expect(document.querySelector('div[translate="no"]')).toBeNull();
   });
+
+  test('reads a canvas page and reads it again after a page turn', () => {
+    let pixel = 1;
+    Object.assign((window as any).HTMLCanvasElement.prototype, {
+      getContext: () => ({
+        drawImage() {},
+        getImageData: () => ({ data: Uint8Array.from({ length: 1024 }, (_, i) => (i < 4 ? pixel : 0)) }),
+      }),
+      toDataURL: () => 'data:image/jpeg;base64,QUJD',
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 900;
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 360 }) as DOMRect;
+    document.body.appendChild(canvas);
+    ct().start();
+    ct().start();
+    expect(posted).toHaveLength(1);
+    expect(posted[0].images[0].url).toStartWith('canvas:');
+    pixel = 2;
+    ct().start();
+    expect(posted).toHaveLength(2);
+    expect(posted[1].images[0].url).not.toBe(posted[0].images[0].url);
+  });
 });

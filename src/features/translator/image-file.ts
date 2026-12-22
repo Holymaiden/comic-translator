@@ -7,6 +7,7 @@ import { isAllowedImageUrl } from './url';
 
 const MAX_BYTES = 15 * 1024 * 1024;
 const MAX_WIDTH = 1600;
+const MAX_CROP = 512;
 
 export type PageContext = { referer: string; userAgent: string };
 
@@ -55,4 +56,23 @@ export async function tileToJpeg(uri: string, width: number, tile: Tile) {
   const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.85, base64: true });
   if (!saved.base64) throw new Error('Could not encode image');
   return { uri: saved.uri, width: saved.width, height: saved.height, base64: saved.base64, delete: () => new File(saved.uri).delete() };
+}
+
+/** One bubble cut out of a slice, with a little air around it so no character is clipped. */
+export async function cropToBase64(
+  image: { uri: string; width: number; height: number },
+  [y0, x0, y1, x1]: readonly [number, number, number, number],
+) {
+  const pad = Math.max(8, image.width * 0.012);
+  const originX = Math.max(0, Math.floor((x0 / 1000) * image.width - pad));
+  const originY = Math.max(0, Math.floor((y0 / 1000) * image.height - pad));
+  const width = Math.min(image.width - originX, Math.ceil(((x1 - x0) / 1000) * image.width + pad * 2));
+  const height = Math.min(image.height - originY, Math.ceil(((y1 - y0) / 1000) * image.height + pad * 2));
+
+  const context = ImageManipulator.manipulate(image.uri).crop({ originX, originY, width, height });
+  if (Math.max(width, height) > MAX_CROP) context.resize(width > height ? { width: MAX_CROP } : { height: MAX_CROP });
+  const saved = await (await context.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.85, base64: true });
+  new File(saved.uri).delete();
+  if (!saved.base64) throw new Error('Could not encode image');
+  return saved.base64;
 }

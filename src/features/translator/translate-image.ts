@@ -1,89 +1,104 @@
 import type { QueryClient } from '@tanstack/react-query';
 
 import { cacheKey, readCache, writeCache, type OverlayBlock } from './cache';
-import { GeminiError, translateTexts, translateTile, type GeminiBlock, type Language } from './gemini';
-import { tilesFor, toImageRect } from './geometry';
-import { downloadImage, imageSize, saveImage, tileToJpeg, type PageContext } from './image-file';
-import { plainBlock, readBubbles, translateOnDevice, type SourceLanguage } from './offline';
+import { GeminiError, translateCrops, translateTile, type CropLine, type GeminiBlock, type Language } from './gemini';
+import { tilesFor, toImageRect, type Tile } from './geometry';
+import { cropToBase64, downloadImage, imageSize, saveImage, tileToJpeg, type PageContext } from './image-file';
+import { plainBlock, readBubbles, translateOnDevice, type Bubble, type SourceLanguage } from './offline';
 
 export class BudgetError extends Error {}
 
-type Options = {
+/** One request stays small enough to answer quickly. */
+const CROPS_PER_REQUEST = 30;
+
+type Shared = {
   client: QueryClient;
-  url: string;
-  /** Pixels already read by the page (blob: images); skips the download. */
-  data?: string;
-  context: PageContext;
   apiKey: string;
   model: string;
   language: Language;
-  /** Set to read the text on the device instead of sending the image. */
+  /** Set to read the text on the device instead of sending the whole image. */
   ocr?: SourceLanguage;
-  /** With `ocr`: Gemini translates the text. Otherwise the device does, with no key or quota. */
+  /** With `ocr`: Gemini reads and translates cut-out bubbles. Otherwise the device does it all, with no key or quota. */
   textOnly?: boolean;
+  /** Names the reader typed. Part of the cache key, so editing them translates again. */
   glossary?: string;
+  /** Names and lines picked up while reading. Hints only: they do not invalidate the cache. */
+  learned?: string;
+  previous?: string[];
+  onNames?: (names: string[]) => void;
   /** Ignore the stored result and ask again. */
   fresh?: boolean;
   spend: () => boolean;
   signal: AbortSignal;
 };
 
-/** Image address in, overlay blocks out. Cached results cost no quota. */
-export async function translateImage(options: Options): Promise<OverlayBlock[]> {
-  const { client, url, data, context, apiKey, model, language, ocr, textOnly, glossary = '', fresh, spend, signal } = options;
-  const file = data ? saveImage(data) : await downloadImage(url, context, signal);
+export type Source = {
+  url: string;
+  /** Pixels already read by the page (blob: images); skips the download. */
+  data?: string;
+  context: PageContext;
+};
+
+const load = ({ url, data, context }: Source, signal: AbortSignal) =>
+  data ? saveImage(data) : downloadImage(url, context, signal);
+
+const keyFor = ({ ocr, textOnly, model, glossary = '', language }: Shared, hash: string) =>
+  cacheKey(
+    hash,
+    !ocr ? [model, glossary].filter(Boolean).join('|') : `${textOnly ? model : 'mlkit'}|${ocr}|${glossary}`,
+    language,
+  );
+
+/** A request already sent is not cancelled: it has cost quota, and its result is cached for a return visit. */
+function ask<T>({ client, spend, signal }: Shared, queryKey: unknown[], request: () => Promise<T>) {
+  signal.throwIfAborted();
+  return client.fetchQuery({
+    queryKey,
+    queryFn: () => {
+      if (!spend()) throw new BudgetError('Daily budget reached');
+      return request();
+    },
+    // Per-minute rate limits and server hiccups clear up; a bad key or blocked page does not.
+    retry: (failures, error) =>
+      !signal.aborted && failures < 3 && error instanceof GeminiError && ['quota', 'server'].includes(error.kind),
+    retryDelay: (attempt) => Math.min(5000 * 2 ** attempt, 30_000),
+    staleTime: Infinity,
+  });
+}
+
+function toBlocks(found: GeminiBlock[], tile: Tile, height: number): OverlayBlock[] {
+  return found.flatMap((item) => {
+    const rect = toImageRect(item.box_2d, tile, height);
+    return rect
+      ? [{ rect, text: item.text, original: item.original, background: item.background, color: item.color }]
+      : [];
+  });
+}
+
+/** Whole picture to Gemini, or everything on the device. */
+async function translateWhole(options: Shared, source: Source): Promise<OverlayBlock[]> {
+  const { client, apiKey, model, language, ocr, glossary = '', fresh, signal } = options;
+  const file = await load(source, signal);
 
   try {
-    const key = cacheKey(file.md5 ?? url, !ocr ? [model, glossary].filter(Boolean).join('|') : `${textOnly ? model : 'mlkit'}|${ocr}|${glossary}`, language);
+    const key = keyFor(options, file.md5 ?? source.url);
     if (fresh) client.removeQueries({ queryKey: ['tile', key] });
     const cached = fresh ? null : await readCache(key);
     if (cached) return cached;
 
     const { width, height } = await imageSize(file.uri);
     const blocks: OverlayBlock[] = [];
-
     for (const [index, tile] of tilesFor(width, height).entries()) {
       const image = await tileToJpeg(file.uri, width, tile);
-      let found: GeminiBlock[];
       try {
-        signal.throwIfAborted();
-        // A request already sent is not cancelled: it has cost quota, and its result is cached for a return visit.
-        const ask = <T,>(request: () => Promise<T>) =>
-          client.fetchQuery({
-            queryKey: ['tile', key, index],
-            queryFn: () => {
-              if (!spend()) throw new BudgetError('Daily budget reached');
-              return request();
-            },
-            // Per-minute rate limits and server hiccups clear up; a bad key or blocked page does not.
-            retry: (failures, error) =>
-              !signal.aborted && failures < 3 && error instanceof GeminiError && ['quota', 'server'].includes(error.kind),
-            retryDelay: (attempt) => Math.min(5000 * 2 ** attempt, 30_000),
-            staleTime: Infinity,
-          });
-
-        if (!ocr) {
-          found = await ask(() => translateTile({ apiKey, model, language, glossary, jpegBase64: image.base64 }));
-        } else {
-          const bubbles = await readBubbles(image, ocr, glossary);
-          if (!textOnly) {
-            found = await translateOnDevice(bubbles, ocr, language, signal);
-          } else if (!bubbles.length) {
-            found = [];
-          } else {
-            const texts = await ask(() =>
-              translateTexts({ apiKey, model, language, texts: bubbles.map((b) => b.text) }),
+        const found = ocr
+          ? await translateOnDevice(await readBubbles(image, ocr, glossary), ocr, language, signal)
+          : await ask(options, ['tile', key, index], () =>
+              translateTile({ apiKey, model, language, glossary, jpegBase64: image.base64 }),
             );
-            found = bubbles.flatMap((bubble, i) => (texts[i] ? [plainBlock(bubble, texts[i])] : []));
-          }
-        }
+        blocks.push(...toBlocks(found, tile, height));
       } finally {
         image.delete();
-      }
-
-      for (const item of found) {
-        const rect = toImageRect(item.box_2d, tile, height);
-        if (rect) blocks.push({ rect, text: item.text, original: item.original, background: item.background, color: item.color });
       }
     }
 
@@ -92,4 +107,117 @@ export async function translateImage(options: Options): Promise<OverlayBlock[]> 
   } finally {
     file.delete();
   }
+}
+
+type Cut = { tile: Tile; height: number; bubble: Bubble; jpegBase64: string };
+
+/** Pages being read by a request that is still running, so a page opened meanwhile is not paid for twice. */
+const running = new Map<string, Promise<unknown>>();
+
+/** Bubbles are found on the device; their pictures, from all the pages at once, go in as few requests as possible. */
+async function translateByBubble(options: Shared, sources: Source[]): Promise<(OverlayBlock[] | Error)[]> {
+  const { client, apiKey, model, language, ocr, glossary = '', learned, previous, onNames, fresh, signal } = options;
+  const results: (OverlayBlock[] | Error)[] = sources.map(() => []);
+  const pages: { index: number; key: string; cuts: Cut[] }[] = [];
+  let release = () => {};
+  const done = new Promise<void>((resolve) => (release = resolve));
+
+  try {
+    for (const [index, source] of sources.entries()) {
+      try {
+        const file = await load(source, signal);
+        try {
+          const key = keyFor(options, file.md5 ?? source.url);
+          await running.get(key);
+          const cached = fresh ? null : await readCache(key);
+          if (cached) {
+            results[index] = cached;
+            continue;
+          }
+          running.set(key, done);
+          const { width, height } = await imageSize(file.uri);
+          const cuts: Cut[] = [];
+          for (const tile of tilesFor(width, height)) {
+            const image = await tileToJpeg(file.uri, width, tile);
+            try {
+              for (const bubble of await readBubbles(image, ocr!, glossary)) {
+                cuts.push({ tile, height, bubble, jpegBase64: await cropToBase64(image, bubble.box_2d) });
+              }
+            } finally {
+              image.delete();
+            }
+          }
+          pages.push({ index, key, cuts });
+        } finally {
+          file.delete();
+        }
+      } catch (error) {
+        results[index] = error as Error;
+      }
+    }
+
+    const cuts = pages.flatMap((page) => page.cuts);
+    const answers: (CropLine | null)[] = cuts.map(() => null);
+    const names = [glossary, learned].filter(Boolean).join('\n');
+    const keys = pages.map((page) => page.key);
+    if (fresh) client.removeQueries({ queryKey: ['bubbles'] });
+
+    const send = async (ids: number[], round: number) => {
+      for (let start = 0; start < ids.length; start += CROPS_PER_REQUEST) {
+        const part = ids.slice(start, start + CROPS_PER_REQUEST);
+        const lines = await ask(options, ['bubbles', keys, round, start], () =>
+          translateCrops({
+            apiKey,
+            model,
+            language,
+            names,
+            previous,
+            crops: part.map((id) => ({ jpegBase64: cuts[id].jpegBase64, guess: cuts[id].bubble.original })),
+          }),
+        );
+        part.forEach((id, i) => (answers[id] = lines[i]));
+      }
+    };
+
+    try {
+      await send([...cuts.keys()], 0);
+      // Bubbles the model skipped get one more chance; if that fails, what there is still counts.
+      await send([...cuts.keys()].filter((id) => !answers[id]), 1).catch(() => {});
+    } catch (error) {
+      for (const page of pages) results[page.index] = error as Error;
+      return results;
+    }
+
+    onNames?.(answers.flatMap((line) => line?.names ?? []));
+    let next = 0;
+    for (const page of pages) {
+      let complete = true;
+      const blocks = page.cuts.flatMap(({ tile, height, bubble }) => {
+        const line = answers[next++];
+        if (!line) complete = false;
+        if (!line?.text) return [];
+        const { text, original, background, color } = line;
+        const plain = plainBlock(bubble, text);
+        return toBlocks([{ ...plain, background, color, original: original || bubble.original }], tile, height);
+      });
+      results[page.index] = blocks;
+      // A page with a hole in it is asked again on the next visit.
+      if (complete) await writeCache(page.key, blocks);
+    }
+    return results;
+  } finally {
+    for (const [key, promise] of running) if (promise === done) running.delete(key);
+    release();
+  }
+}
+
+/** Image addresses in, overlay blocks (or what went wrong) out, in the same order. Cached results cost no quota. */
+export async function translateImages(options: Shared, sources: Source[]): Promise<(OverlayBlock[] | Error)[]> {
+  if (options.ocr && options.textOnly) return translateByBubble(options, sources);
+
+  const results: (OverlayBlock[] | Error)[] = [];
+  for (const source of sources) {
+    results.push(await translateWhole(options, source).catch((error: Error) => error));
+  }
+  return results;
 }

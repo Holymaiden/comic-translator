@@ -29,3 +29,9 @@ export async function clearCache() {
   await Promise.all(keys.map((key) => Storage.removeItem(key)));
   return keys.length;
 }
+
+/** Expired results are otherwise removed only when their page is opened again. */
+export async function purgeExpired() {
+  const keys = (await Storage.getAllKeys()).filter((key) => key.startsWith(PREFIX));
+  await Promise.all(keys.map(readCache));
+}

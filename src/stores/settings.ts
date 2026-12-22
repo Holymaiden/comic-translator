@@ -4,6 +4,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import type { Language } from '@/features/translator/gemini';
 import type { SourceLanguage } from '@/features/translator/offline';
+import { seriesKey } from '@/features/translator/url';
 
 export const DEFAULT_MODEL = 'gemini-3.8-flash';
 /** Text-only mode needs no box precision, so it always uses the fast model. */
@@ -19,6 +20,8 @@ type Settings = {
   glossary: string;
   /** The same, for one series only. Keyed by `seriesKey`. */
   seriesGlossaries: Record<string, string>;
+  /** Names the bubble engine picked up by itself, per series. */
+  learnedNames: Record<string, string>;
   fontSize: keyof typeof FONT_SCALES;
   language: Language;
   model: string;
@@ -27,8 +30,9 @@ type Settings = {
   autoHosts: string[];
   recent: string[];
   usage: { day: string; count: number };
-  update: (patch: Partial<Pick<Settings, 'engine' | 'sourceLanguage' | 'glossary' | 'seriesGlossaries' | 'fontSize' | 'language' | 'model' | 'dailyBudget' | 'maxImagesPerPage'>>) => void;
+  update: (patch: Partial<Pick<Settings, 'engine' | 'sourceLanguage' | 'glossary' | 'seriesGlossaries' | 'learnedNames' | 'fontSize' | 'language' | 'model' | 'dailyBudget' | 'maxImagesPerPage'>>) => void;
   toggleAutoHost: (host: string) => void;
+  learnNames: (series: string, names: string[]) => void;
   addRecent: (url: string) => void;
   clearRecent: () => void;
   /** Counts one API request. Returns false when today's budget is used up. */
@@ -45,6 +49,7 @@ export const useSettings = create<Settings>()(
       sourceLanguage: 'ja',
       glossary: '',
       seriesGlossaries: {},
+      learnedNames: {},
       fontSize: 'normal',
       language: 'id',
       model: DEFAULT_MODEL,
@@ -58,7 +63,24 @@ export const useSettings = create<Settings>()(
         set(({ autoHosts }) => ({
           autoHosts: autoHosts.includes(host) ? autoHosts.filter((h) => h !== host) : [...autoHosts, host],
         })),
-      addRecent: (url) => set(({ recent }) => ({ recent: [url, ...recent.filter((u) => u !== url)].slice(0, 8) })),
+      learnNames: (series, names) =>
+        set(({ learnedNames }) => {
+          const lines = learnedNames[series]?.split('\n') ?? [];
+          // The first spelling stays, so a name does not drift from page to page.
+          const known = new Set(lines.map((line) => line.split('=')[0]));
+          for (const name of names) {
+            const [original, spelling] = name.split('=').map((part) => part.trim());
+            if (!original || !spelling || original === spelling || known.has(original)) continue;
+            known.add(original);
+            lines.push(`${original}=${spelling.replaceAll('\n', ' ')}`);
+          }
+          return { learnedNames: { ...learnedNames, [series]: lines.slice(-40).join('\n') } };
+        }),
+      // One entry per series, pointing at the last page read.
+      addRecent: (url) =>
+        set(({ recent }) => ({
+          recent: [url, ...recent.filter((u) => seriesKey(u) !== seriesKey(url))].slice(0, 8),
+        })),
       clearRecent: () => set({ recent: [] }),
       spend: () => {
         const { usage, dailyBudget } = get();

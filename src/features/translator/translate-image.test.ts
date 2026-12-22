@@ -15,23 +15,25 @@ mock.module('expo-sqlite/kv-store', () => ({
 let size = { width: 800, height: 1200 };
 let deleted = 0;
 mock.module('./image-file', () => ({
-  downloadImage: async () => ({ uri: 'file:///x', md5: 'abc', delete: () => void deleted++ }),
+  downloadImage: async (url: string) => ({ uri: 'file:///x', md5: url, delete: () => void deleted++ }),
   saveImage: () => ({ uri: 'file:///blob', md5: 'blob', delete: () => void deleted++ }),
   imageSize: async () => size,
+  cropToBase64: async () => 'CROP',
   tileToJpeg: async () => ({ uri: 'file:///t', width: 800, height: 1200, base64: 'AAAA', delete: () => {} }),
 }));
 
 mock.module('./offline', () => ({
-  readBubbles: async () => [{ text: '你好', box_2d: [100, 100, 200, 200] }],
+  readBubbles: async () => [{ text: '你好', original: '你好', box_2d: [100, 100, 200, 200] }],
   plainBlock: (bubble: { box_2d: number[] }, text: string) => ({ ...bubble, text, background: '#ffffff', color: '#000000' }),
   translateOnDevice: async () => [{ box_2d: [100, 100, 200, 200], text: 'Offline', background: '#ffffff', color: '#000000' }],
 }));
 
-const { translateImage, BudgetError } = await import('./translate-image');
+const { translateImages, BudgetError } = await import('./translate-image');
 const { clearCache } = await import('./cache');
 
 let calls = 0;
-const reply = [{ box_2d: [100, 100, 200, 200], text: 'Halo', background: '#ffffff', color: '#000000' }];
+let reply: object[] = [];
+const halo: object[] = [{ box_2d: [100, 100, 200, 200], text: 'Halo', background: '#ffffff', color: '#000000' }];
 let sent = '';
 globalThis.fetch = (async (_url: string, init: RequestInit) => {
   calls++;
@@ -39,22 +41,24 @@ globalThis.fetch = (async (_url: string, init: RequestInit) => {
   return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] });
 }) as unknown as typeof fetch;
 
-const run = (spend = () => true, extra: { ocr?: 'ja'; textOnly?: boolean; fresh?: boolean; glossary?: string } = {}) =>
-  translateImage({
-    ...extra,
-    client: new QueryClient(),
-    url: 'https://cdn.example.com/1.jpg',
-    context: { referer: '', userAgent: '' },
-    apiKey: 'k',
-    model: 'm',
-    language: 'id',
-    spend,
-    signal: new AbortController().signal,
-  });
+type Extra = { ocr?: 'ja'; textOnly?: boolean; fresh?: boolean; glossary?: string; onNames?: (names: string[]) => void };
+
+const runAll = (urls: string[], spend = () => true, extra: Extra = {}) =>
+  translateImages(
+    { ...extra, client: new QueryClient(), apiKey: 'k', model: 'm', language: 'id', spend, signal: new AbortController().signal },
+    urls.map((url) => ({ url, context: { referer: '', userAgent: '' } })),
+  );
+
+const run = async (spend = () => true, extra: Extra = {}) => {
+  const [result] = await runAll(['https://cdn.example.com/1.jpg'], spend, extra);
+  if (result instanceof Error) throw result;
+  return result;
+};
 
 describe('translateImage', () => {
   beforeEach(() => {
     store.clear();
+    reply = halo;
     calls = 0;
     deleted = 0;
     size = { width: 800, height: 1200 };
@@ -84,12 +88,30 @@ describe('translateImage', () => {
     expect(calls).toBe(0);
   });
 
-  test('text-only mode sends the lines, never the image', async () => {
-    const [block] = await run(() => true, { ocr: 'ja', textOnly: true });
-    expect(sent).toContain('你好');
-    expect(sent).not.toContain('inline_data');
-    // The fake reply has no id, so nothing is translated and the original stays.
-    expect(block).toBeUndefined();
+  test('bubble mode sends cut-outs, never the page, and keeps the names', async () => {
+    reply = [{ id: 0, text: 'Halo', original: '你好', names: ['你=Kamu'] }];
+    const names: string[] = [];
+    const [block] = await run(() => true, { ocr: 'ja', textOnly: true, onNames: (n) => names.push(...n) });
+    expect(block.text).toBe('Halo');
+    expect(sent).toContain('CROP');
+    expect(sent).not.toContain('AAAA');
+    expect(names).toEqual(['你=Kamu']);
+    expect(await run(() => false, { ocr: 'ja', textOnly: true })).toEqual([block]);
+    expect(calls).toBe(1);
+  });
+
+  test('several pages share one request', async () => {
+    reply = [{ id: 0, text: 'Satu' }, { id: 1, text: 'Dua' }];
+    const results = await runAll(['https://a.com/1.jpg', 'https://a.com/2.jpg'], () => true, { ocr: 'ja', textOnly: true });
+    expect(calls).toBe(1);
+    expect(results.map((r) => (r as { text: string }[])[0].text)).toEqual(['Satu', 'Dua']);
+  });
+
+  test('a skipped bubble is asked once more, and a page with a hole is not stored', async () => {
+    reply = [];
+    expect(await run(() => true, { ocr: 'ja', textOnly: true })).toEqual([]);
+    expect(calls).toBe(2);
+    expect(store.size).toBe(0);
   });
 
   test('a result older than a week is translated again', async () => {

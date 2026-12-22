@@ -3,15 +3,21 @@ import '@/global.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { useCSSVariable } from 'uniwind';
+
+import { purgeExpired } from '@/features/translator/cache';
 
 export default function RootLayout() {
   const [client] = useState(() => new QueryClient());
   const dark = useColorScheme() === 'dark';
   const [paper, ink, accent] = useCSSVariable(['--color-paper', '--color-ink', '--color-accent']) as string[];
   const base = dark ? DarkTheme : DefaultTheme;
+
+  useEffect(() => {
+    void purgeExpired();
+  }, []);
 
   return (
     <QueryClientProvider client={client}>

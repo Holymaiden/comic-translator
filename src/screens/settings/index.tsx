@@ -43,7 +43,7 @@ const toLimit = (text: string) => Math.min(9999, Number(text.replace(/\D/g, ''))
 
 export function SettingsScreen({ series }: { series?: string }) {
   const insets = useSafeAreaInsets();
-  const { engine, sourceLanguage, glossary, seriesGlossaries, fontSize, language, model, dailyBudget, maxImagesPerPage, usage, update } = useSettings();
+  const { engine, sourceLanguage, glossary, seriesGlossaries, fontSize, language, model, dailyBudget, maxImagesPerPage, usage, update, learnedNames } = useSettings();
   const clear = useMutation({ mutationFn: clearCache });
   const usedToday = usage.day === quotaDay() ? usage.count : 0;
 
@@ -82,6 +82,17 @@ export function SettingsScreen({ series }: { series?: string }) {
             onChangeText={(text) => update({ seriesGlossaries: { ...seriesGlossaries, [series]: text } })}
             hint={`Hanya untuk ${series}. Satu nama per baris, ditulis asli=hasil. Contoh: 桐人=Kirito`}
           />
+        ) : null}
+        {series && learnedNames[series] ? (
+          <View className="gap-2">
+            <Text className="text-sm text-ink">Nama yang terisi otomatis untuk seri ini</Text>
+            <Text className="text-sm text-muted">{learnedNames[series]}</Text>
+            <Button
+              label="Hapus nama otomatis"
+              variant="secondary"
+              onPress={() => update({ learnedNames: { ...learnedNames, [series]: '' } })}
+            />
+          </View>
         ) : null}
         <TextField
           label="Nama karakter untuk semua komik"

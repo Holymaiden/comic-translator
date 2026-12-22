@@ -9,7 +9,7 @@ import { GeminiError } from './gemini';
 import { parsePageMessage } from './messages';
 import { OVERLAY_SCRIPT } from './overlay-script';
 import { OfflineError } from './offline';
-import { BudgetError, translateImage } from './translate-image';
+import { BudgetError, translateImages } from './translate-image';
 import { isAllowedImageUrl, seriesKey } from './url';
 
 export type TranslationStatus = {
@@ -18,12 +18,21 @@ export type TranslationStatus = {
   failed: number;
   total: number;
   hidden: boolean;
-  problem: 'no-key' | 'key' | 'model' | 'quota' | 'budget' | 'offline' | null;
+  /** Quota ran out, so the rest was translated on the device. */
+  fallback: boolean;
+  problem: 'no-key' | 'key' | 'model' | 'offline' | null;
 };
 
-const IDLE: TranslationStatus = { phase: 'idle', done: 0, failed: 0, total: 0, hidden: false, problem: null };
+const IDLE: TranslationStatus = { phase: 'idle', done: 0, failed: 0, total: 0, hidden: false, fallback: false, problem: null };
 
 type Job = { id: string; url: string; data?: string; userAgent: string; referer: string; ahead: boolean };
+
+/** Pages read ahead share one request. They arrive one by one, so wait for them a moment. */
+const BATCH = 3;
+const GATHER_MS = 2500;
+
+/** Last lines shown per series: context for the next page. */
+const lastLines = new Map<string, string[]>();
 
 /** One sequential queue per web page. Every reset starts a new run that ignores older work. */
 export function usePageTranslation(webView: RefObject<WebView<object> | null>, prefetch: boolean) {
@@ -51,51 +60,77 @@ export function usePageTranslation(webView: RefObject<WebView<object> | null>, p
     current.busy = true;
     const stale = () => current !== run.current;
 
-    const { engine, sourceLanguage, glossary, seriesGlossaries, fontSize, model, language, spend } = useSettings.getState();
-    const ocr = engine === 'gemini' ? undefined : sourceLanguage;
+    const settings = useSettings.getState();
+    const { sourceLanguage, glossary, seriesGlossaries, fontSize, model, language, spend, learnNames } = settings;
+    let engine = settings.engine;
     const apiKey = engine === 'offline' ? '' : await readApiKey();
 
     for (let job = current.jobs.shift(); job && !stale(); job = current.jobs.shift()) {
+      const jobs = [job];
       // Everything visible is finished; what follows is silent work for later pages.
-      if (job.ahead) setStatus((s) => ({ ...s, phase: 'done' }));
-      try {
-        const blocks = await translateImage({
+      if (job.ahead) {
+        setStatus((s) => ({ ...s, phase: 'done' }));
+        if (engine === 'hybrid') {
+          await new Promise((resolve) => setTimeout(resolve, GATHER_MS));
+          if (stale()) return;
+          const later = current.jobs.filter((j) => j.ahead && j.referer === job.referer).slice(0, BATCH - 1);
+          current.jobs = current.jobs.filter((j) => !later.includes(j));
+          jobs.push(...later);
+        }
+      }
+      const series = seriesKey(job.referer);
+      const results = await translateImages(
+        {
           client,
-          url: job.url,
-          data: job.data,
-          context: { referer: job.referer, userAgent: job.userAgent },
           apiKey,
           model: engine === 'hybrid' ? TEXT_MODEL : model,
           language,
-          ocr,
+          ocr: engine === 'gemini' ? undefined : sourceLanguage,
           textOnly: engine === 'hybrid',
           // The series list comes first, so it wins over the general one.
-          glossary: [seriesGlossaries[seriesKey(job.referer)], glossary].filter(Boolean).join('\n'),
+          glossary: [seriesGlossaries[series], glossary].filter(Boolean).join('\n'),
+          learned: useSettings.getState().learnedNames[series],
+          previous: lastLines.get(series),
+          onNames: (names) => learnNames(series, names),
           fresh: current.fresh && !job.ahead,
           spend,
           signal: current.abort.signal,
-        });
-        if (stale()) return;
-        if (job.ahead) continue;
-        inject(`setScale(${FONT_SCALES[fontSize]})`);
-        inject(`render(${JSON.stringify(job.id)}, ${JSON.stringify(blocks)})`);
-        setStatus((s) => ({ ...s, done: s.done + 1 }));
-      } catch (error) {
-        if (stale()) return;
-        const fatal =
-          error instanceof BudgetError
-            ? 'budget'
-            : error instanceof OfflineError
-              ? 'offline'
-              : error instanceof GeminiError && (error.kind === 'key' || error.kind === 'model' || error.kind === 'quota')
-              ? error.kind
-              : null;
-        if (__DEV__) console.warn('translate failed', error);
-        if (job.ahead) {
-          // A later page that fails is simply translated when it is opened.
-          if (fatal) current.jobs = current.jobs.filter((j) => !j.ahead);
+        },
+        jobs.map((j) => ({ url: j.url, data: j.data, context: { referer: j.referer, userAgent: j.userAgent } })),
+      );
+      if (stale()) return;
+
+      for (const [index, result] of results.entries()) {
+        const { id, ahead } = jobs[index];
+        if (!(result instanceof Error)) {
+          if (ahead) continue;
+          inject(`setScale(${FONT_SCALES[fontSize]})`);
+          inject(`render(${JSON.stringify(id)}, ${JSON.stringify(result)})`);
+          if (result.length) lastLines.set(series, result.map((b) => b.text).slice(-8));
+          setStatus((s) => ({ ...s, done: s.done + 1 }));
           continue;
         }
+
+        if (__DEV__) console.warn('translate failed', result);
+        const spent = result instanceof BudgetError || (result instanceof GeminiError && result.kind === 'quota');
+        // A later page that fails is simply translated when it is opened.
+        if (ahead) {
+          if (spent) current.jobs = current.jobs.filter((j) => !j.ahead);
+          continue;
+        }
+        // Out of quota: carry on with the device's own translator.
+        if (spent && engine !== 'offline') {
+          engine = 'offline';
+          current.jobs.unshift(jobs[index]);
+          setStatus((s) => ({ ...s, fallback: true }));
+          continue;
+        }
+        const fatal =
+          result instanceof OfflineError
+            ? 'offline'
+            : result instanceof GeminiError && (result.kind === 'key' || result.kind === 'model')
+              ? result.kind
+              : null;
         setStatus((s) => ({ ...s, failed: s.failed + 1, problem: fatal ?? s.problem }));
         if (fatal) {
           current.jobs = [];
@@ -134,7 +169,7 @@ export function usePageTranslation(webView: RefObject<WebView<object> | null>, p
       const ahead = !!message.prefetch;
       const room = ahead ? Infinity : useSettings.getState().maxImagesPerPage - current.seen;
       const jobs = message.images
-        .filter((image) => (image.url.startsWith('blob:') ? !!image.data : isAllowedImageUrl(image.url)))
+        .filter((image) => (/^(blob|canvas):/.test(image.url) ? !!image.data : isAllowedImageUrl(image.url)))
         .slice(0, Math.max(0, room))
         .map((image) => ({ ...image, userAgent: message.userAgent, referer: event.nativeEvent.url, ahead }));
       if (!jobs.length) return;

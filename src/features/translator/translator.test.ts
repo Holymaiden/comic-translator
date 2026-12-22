@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { GeminiError, parseBlocks, translateTexts } from './gemini';
+import { GeminiError, parseBlocks, translateCrops } from './gemini';
 import { tilesFor, toImageRect } from './geometry';
 import { parsePageMessage } from './messages';
 import { isAllowedImageUrl, normalizeAddress } from './url';
@@ -56,14 +56,18 @@ describe('untrusted input', () => {
   });
 });
 
-describe('translateTexts', () => {
-  test('lines answers up by id and leaves gaps empty', async () => {
+describe('translateCrops', () => {
+  test('lines answers up by id and marks the unanswered', async () => {
     const realFetch = globalThis.fetch;
-    const answer = [{ id: 1, text: ' Dua ' }, { id: 9, text: 'x' }, { nope: true }];
+    const answer = [{ id: 1, text: ' Dua ', original: '二' }, { id: 9, text: 'x' }, { nope: true }];
     globalThis.fetch = (async () =>
       Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(answer) }] } }] })) as unknown as typeof fetch;
     try {
-      expect(await translateTexts({ apiKey: 'k', model: 'm', language: 'id', texts: ['一', '二'] })).toEqual(['', 'Dua']);
+      const crops = [{ jpegBase64: 'AA', guess: '一' }, { jpegBase64: 'BB', guess: '二' }];
+      expect(await translateCrops({ apiKey: 'k', model: 'm', language: 'id', crops })).toEqual([
+        null,
+        { id: 1, text: 'Dua', original: '二', names: [], background: '#ffffff', color: '#000000' },
+      ]);
     } finally {
       globalThis.fetch = realFetch;
     }

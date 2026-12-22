@@ -7,6 +7,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { Button } from '@/components/button';
 import { IconButton } from '@/components/icon-button';
+import { HIDE_ADS_SCRIPT, isAdUrl } from '@/features/translator/ads';
 import { OVERLAY_SCRIPT } from '@/features/translator/overlay-script';
 import { usePageTranslation } from '@/features/translator/use-page-translation';
 import { hostOf, seriesKey } from '@/features/translator/url';
@@ -42,8 +43,8 @@ export function ReaderScreen({ url }: { url: string }) {
 
   // Braces matter: the persisted store's setter returns a promise, which is not a cleanup function.
   useEffect(() => {
-    addRecent(url);
-  }, [addRecent, url]);
+    addRecent(page.url);
+  }, [addRecent, page.url]);
 
   const goBack = useCallback(() => {
     if (page.canGoBack) webView.current?.goBack();
@@ -81,7 +82,7 @@ export function ReaderScreen({ url }: { url: string }) {
       <WebView<object>
         ref={webView}
         source={{ uri: url }}
-        injectedJavaScript={OVERLAY_SCRIPT}
+        injectedJavaScript={HIDE_ADS_SCRIPT + OVERLAY_SCRIPT}
         onMessage={onMessage}
         onNavigationStateChange={onNavigation}
         onLoadStart={() => setFailed(false)}
@@ -91,7 +92,7 @@ export function ReaderScreen({ url }: { url: string }) {
         onError={() => setFailed(true)}
         // Pages may only navigate to web addresses; popups are dropped.
         originWhitelist={['http://*', 'https://*']}
-        onShouldStartLoadWithRequest={(request) => /^(https?|about):/i.test(request.url)}
+        onShouldStartLoadWithRequest={(request) => /^(https?|about):/i.test(request.url) && !isAdUrl(request.url)}
         setSupportMultipleWindows
         onOpenWindow={() => {}}
         sharedCookiesEnabled

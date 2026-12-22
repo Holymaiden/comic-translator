@@ -13,7 +13,26 @@ const script = String.raw`
   /* Ids differ per document, so a late answer for the previous page cannot land on this one. */
   var run = 'i' + Math.random().toString(36).slice(2, 8) + '-';
 
+  /* A canvas has no address: a tiny copy of its pixels tells one page from the next. */
+  function signature(canvas) {
+    try {
+      var small = document.createElement('canvas');
+      small.width = small.height = 16;
+      var context = small.getContext('2d');
+      context.drawImage(canvas, 0, 0, 16, 16);
+      var data = context.getImageData(0, 0, 16, 16).data, hash = 0, varied = false;
+      for (var i = 0; i < data.length; i++) {
+        hash = (hash * 31 + data[i]) | 0;
+        if (data[i] !== data[i % 4]) varied = true;
+      }
+      return varied ? 'canvas:' + (hash >>> 0).toString(36) : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
   function source(img) {
+    if (img.tagName === 'CANVAS') return img.__ctSignature || null;
     var src = img.currentSrc || img.src;
     return src.indexOf('blob:') === 0 || __SCHEMES__.test(src) ? src : null;
   }
@@ -34,11 +53,29 @@ const script = String.raw`
     var top = Math.max(r.top, 0), bottom = Math.min(r.top + r.height, window.innerHeight);
     if (bottom <= top || !document.elementFromPoint) return true;
     var above = document.elementFromPoint(r.left + r.width / 2, (top + bottom) / 2);
-    return !above || above === img || above.tagName !== 'IMG';
+    return !above || above === img || (above.tagName !== 'IMG' && above.tagName !== 'CANVAS');
+  }
+
+  function scanCanvases() {
+    document.querySelectorAll('canvas').forEach(function (canvas) {
+      if (canvas.width < 400 || canvas.height < 400 || canvas.getBoundingClientRect().width < 200) return;
+      canvas.__ctSignature = signature(canvas);
+    });
+    prune();
+    document.querySelectorAll('canvas').forEach(function (canvas) {
+      var url = canvas.__ctSignature;
+      if (!url || ids.has(canvas)) return;
+      var data = pixels(canvas);
+      if (!data) return;
+      var id = run + (++count);
+      ids.set(canvas, id);
+      items.set(id, { img: canvas, url: url, nodes: [] });
+      post([{ id: id, url: url, data: data }]);
+    });
   }
 
   function scan() {
-    prune();
+    scanCanvases();
     var found = [];
     document.querySelectorAll('img').forEach(function (img) {
       var url = source(img);
@@ -64,10 +101,11 @@ const script = String.raw`
 
   /** The image as JPEG base64, shrunk to fit a canvas. Null if the browser refuses to read it. */
   function pixels(img) {
-    var scale = Math.min(1, 1600 / img.naturalWidth, 16000 / img.naturalHeight);
+    var width = img.naturalWidth || img.width, height = img.naturalHeight || img.height;
+    var scale = Math.min(1, 1600 / width, 16000 / height);
     var canvas = document.createElement('canvas');
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
     try {
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       return canvas.toDataURL('image/jpeg', 0.9).split(',')[1] || null;
@@ -147,7 +185,7 @@ const script = String.raw`
   function prefetchPages(count) {
     var match = location.pathname.match(/^(.*\/)(\d+)(\/?)$/);
     var main = null;
-    items.forEach(function (item) { if (!main && item.url.indexOf('blob:') !== 0) main = item.img; });
+    items.forEach(function (item) { if (!main && __SCHEMES__.test(item.url)) main = item.img; });
     var selector = main && selectorFor(main);
     if (!match || !selector) return;
     for (var step = 1; step <= count; step++) {
