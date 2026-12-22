@@ -57,16 +57,16 @@ image hash, and posts the boxes back to the page, which draws them without modif
 
 ## Not supported yet
 
-Sites that render pages to a canvas or scramble image pieces, inpainting of text
-over artwork, and a bundled comic font.
+Canvases the page is not allowed to read back (cross-origin) and scrambled image pieces, inpainting
+of text over artwork, a bubble detection model and a bundled comic font.
 
 ## Translation engines
 
 Chosen in Pengaturan.
 
 - **Gambar (Gemini):** needs an API key. Translates speech bubbles and narration boxes only.
-- **Teks (Gemini):** ML Kit reads the text on the device and only the lines go to Gemini. Needs an API key;
-  boxes come from the OCR, so a fast model such as `gemini-3.5-flash-lite` is enough.
+- **Teks (Gemini):** ML Kit finds the text on the device; only the cut-out bubbles go to Gemini, which reads
+  and translates them. Read-ahead pages share one request, and names are remembered per series.
 - **Di HP:** Google ML Kit OCR and translation, no key or quota, images stay on the device. The source
   language (Japanese or Chinese) is set by hand. Each language model (about 30 MB) downloads on first use.
   Names and vertical text are often wrong, text outside bubbles is translated too, and boxes are always
@@ -76,3 +76,13 @@ Translations are cached on the device for 7 days, so returning to a page costs n
 
 On sites set to translate automatically, numbered readers (`/1/`, `/2/`, ...) have the next three pages
 translated in the background.
+
+When the Gemini quota or the daily limit runs out, the rest of the page is translated on the device.
+
+## Release build
+
+```bash
+pnpm expo run:android --variant release
+```
+
+The APK is signed with the debug key: fine for your own phone, not for publishing.

@@ -2,6 +2,7 @@ export type Line = { text: string; left: number; top: number; width: number; hei
 export type Group = { text: string; left: number; top: number; right: number; bottom: number };
 
 /** Kana and CJK ideographs. Page numbers, watermarks and stray Latin letters have none. */
+const KANA_ONLY = /^[\u3040-\u30ff\s]+$/;
 const CJK = /[\u3040-\u30ff\u3400-\u9fff]/;
 
 const isVertical = (line: Line) => line.height > line.width * 1.3;
@@ -36,8 +37,11 @@ export function groupLines(lines: Line[]): Group[] {
       // Vertical text reads right to left, horizontal text top to bottom.
       const vertical = group.filter(isVertical).length * 2 >= group.length;
       group.sort((a, b) => (vertical ? b.left - a.left || a.top - b.top : a.top - b.top || a.left - b.left));
+      // Furigana (the small reading beside a kanji) is not part of the sentence. The box still covers it.
+      const largest = Math.max(...group.map(charSize));
+      const words = group.filter((line) => charSize(line) > largest * 0.55 || !KANA_ONLY.test(line.text));
       return {
-        text: group.map((line) => line.text).join(''),
+        text: words.map((line) => line.text).join(''),
         left: Math.min(...group.map((l) => l.left)),
         top: Math.min(...group.map((l) => l.top)),
         right: Math.max(...group.map((l) => l.left + l.width)),

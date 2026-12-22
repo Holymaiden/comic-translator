@@ -34,3 +34,12 @@ describe('applyGlossary', () => {
     expect(applyGlossary('桐人呢？', '桐=Tong\n桐人 = Kirito\nrusak\n=x')).toBe(' Kirito 呢？');
   });
 });
+
+test('furigana is left out of the text but stays inside the box', () => {
+  const [bubble] = groupLines([
+    { text: '漢字', left: 100, top: 0, width: 40, height: 100 },
+    { text: 'かんじ', left: 142, top: 0, width: 14, height: 80 },
+  ]);
+  expect(bubble.text).toBe('漢字');
+  expect(bubble.right).toBe(156);
+});
