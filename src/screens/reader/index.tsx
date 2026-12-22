@@ -105,7 +105,7 @@ export function ReaderScreen({ url }: { url: string }) {
         renderError={() => <View className="absolute inset-0 bg-paper" />}
       />
 
-      <View className="gap-2 border-t border-line/40 bg-paper px-4 pt-3" style={{ paddingBottom: insets.bottom + 8 }}>
+      <View className="gap-1 border-t border-line/30 bg-surface px-4 pt-3" style={{ paddingBottom: insets.bottom + 4 }}>
         {failed ? (
           <View className="gap-2">
             <Text className="text-sm text-danger">Halaman gagal dimuat. Periksa alamat dan koneksi internet.</Text>
@@ -114,11 +114,11 @@ export function ReaderScreen({ url }: { url: string }) {
         ) : (
           <TranslationBar status={status} onStart={() => void start()} onRedo={() => void start(true)} onStop={reset} onToggle={toggleOriginal} />
         )}
-        {engine !== 'offline' ? (
-          <Text className="text-sm text-muted">Sisa batas harian: {left} permintaan</Text>
-        ) : null}
-        <View className="min-h-12 flex-row items-center justify-between gap-3">
-          <Text className="flex-1 text-sm text-muted">Terjemahkan otomatis situs ini</Text>
+        <View className="min-h-12 flex-row items-center gap-3">
+          <Text className="flex-1 text-sm text-muted" numberOfLines={1}>
+            {engine !== 'offline' ? `Sisa hari ini: ${left}` : 'Diterjemahkan di HP'}
+          </Text>
+          <Text className="text-sm text-ink">Otomatis</Text>
           <Switch
             accessibilityLabel="Terjemahkan otomatis situs ini"
             value={auto}

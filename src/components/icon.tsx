@@ -8,11 +8,13 @@ const ICONS = {
   close: { ios: 'xmark', android: 'close' },
   show: { ios: 'eye', android: 'visibility' },
   hide: { ios: 'eye.slash', android: 'visibility_off' },
+  redo: { ios: 'arrow.counterclockwise', android: 'replay' },
+  next: { ios: 'chevron.right', android: 'chevron_right' },
 } as const satisfies Record<string, SymbolViewProps['name']>;
 
 export type IconName = keyof typeof ICONS;
 
-export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
-  const color = useCSSVariable('--color-ink') as string;
+export function Icon({ name, size = 24, variable = '--color-ink' }: { name: IconName; size?: number; variable?: string }) {
+  const color = useCSSVariable(variable) as string;
   return <SymbolView name={ICONS[name]} size={size} tintColor={color} />;
 }

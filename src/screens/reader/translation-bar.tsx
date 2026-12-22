@@ -14,7 +14,7 @@ const PROBLEMS = {
 
 function message({ phase, done, failed, total, problem }: TranslationStatus) {
   if (problem) return PROBLEMS[problem];
-  if (phase === 'working') return total ? `Menerjemahkan ${done + failed + 1} dari ${total} gambar` : 'Mencari gambar komik';
+  if (phase === 'working') return total ? `Menerjemahkan ${Math.min(done + failed + 1, total)} dari ${total} gambar` : 'Mencari gambar komik';
   if (total === 0) return 'Tidak ada gambar komik yang ditemukan di halaman ini.';
   if (failed) return `${done} gambar diterjemahkan, ${failed} gagal.`;
   return `${done} gambar diterjemahkan.`;
@@ -31,13 +31,22 @@ type Props = {
 export function TranslationBar({ status, onStart, onRedo, onStop, onToggle }: Props) {
   if (status.phase === 'idle') return <Button label="Terjemahkan halaman ini" onPress={onStart} />;
 
+  const working = status.phase === 'working';
   const needsSettings = status.problem === 'no-key' || status.problem === 'key' || status.problem === 'model';
+  const progress = status.total ? (status.done + status.failed) / status.total : 0;
   return (
     <View className="gap-2">
-      <View className="flex-row items-center gap-1">
+      {working ? (
+        <View className="h-1 overflow-hidden rounded-full bg-line/30">
+          {/* A little is always filled, so a single image does not look stuck at nothing. */}
+          <View className="h-1 bg-accent" style={{ width: `${Math.max(8, progress * 100)}%` }} />
+        </View>
+      ) : null}
+      <View className="flex-row items-center">
         <Text accessibilityLiveRegion="polite" className="flex-1 text-sm text-ink">
           {message(status)}
         </Text>
+        {!working && status.done > 0 ? <IconButton icon="redo" label="Terjemahkan ulang" onPress={onRedo} /> : null}
         {status.done > 0 ? (
           <IconButton
             icon={status.hidden ? 'show' : 'hide'}
@@ -45,7 +54,7 @@ export function TranslationBar({ status, onStart, onRedo, onStop, onToggle }: Pr
             onPress={onToggle}
           />
         ) : null}
-        <IconButton icon="close" label={status.phase === 'working' ? 'Batalkan' : 'Tutup terjemahan'} onPress={onStop} />
+        <IconButton icon="close" label={working ? 'Batalkan' : 'Tutup terjemahan'} onPress={onStop} />
       </View>
       {status.fallback ? (
         <Text className="text-sm text-muted">Kuota Gemini habis. Diterjemahkan di HP, kualitasnya lebih rendah.</Text>
@@ -54,8 +63,6 @@ export function TranslationBar({ status, onStart, onRedo, onStop, onToggle }: Pr
         <Button label="Buka Pengaturan" variant="secondary" onPress={() => router.push('/settings')} />
       ) : status.phase === 'done' && (status.failed > 0 || status.total === 0) ? (
         <Button label="Coba lagi" variant="secondary" onPress={onStart} />
-      ) : status.phase === 'done' && status.done > 0 ? (
-        <Button label="Terjemahkan ulang" variant="secondary" onPress={onRedo} />
       ) : null}
     </View>
   );

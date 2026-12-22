@@ -17,7 +17,7 @@ export function TextField({ label, hint, error, ...props }: Props) {
         autoCapitalize="none"
         autoCorrect={false}
         placeholderTextColor={placeholder}
-        className="min-h-12 rounded-lg border border-line bg-surface px-3 text-base text-ink focus:border-accent"
+        className="min-h-12 rounded-xl border border-line bg-surface px-3 text-base text-ink focus:border-accent"
         {...props}
       />
       {error ? (

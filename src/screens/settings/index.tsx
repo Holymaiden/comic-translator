@@ -3,6 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
+import { Section } from '@/components/section';
 import { TextField } from '@/components/text-field';
 import { clearCache } from '@/features/translator/cache';
 import { quotaDay, useSettings } from '@/stores/settings';
@@ -50,10 +51,11 @@ export function SettingsScreen({ series }: { series?: string }) {
   return (
     <ScrollView
       className="flex-1 bg-paper"
-      contentContainerClassName="gap-8 p-4"
+      contentContainerClassName="gap-6 p-4"
       contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
       keyboardShouldPersistTaps="handled">
-      <View className="gap-2">
+      <Section title="Mesin">
+        <View className="gap-2">
         <Choice
           label="Mesin terjemahan"
           options={ENGINE_OPTIONS}
@@ -61,11 +63,8 @@ export function SettingsScreen({ series }: { series?: string }) {
           onChange={(value) => update({ engine: value })}
         />
         <Text className="text-sm text-muted">{ENGINE_HINTS[engine]}</Text>
-      </View>
+        </View>
 
-      {engine !== 'offline' ? <ApiKeySection /> : null}
-
-      <View className="gap-4">
         {engine !== 'gemini' ? (
           <Choice
             label="Bahasa asli komik"
@@ -74,6 +73,10 @@ export function SettingsScreen({ series }: { series?: string }) {
             onChange={(value) => update({ sourceLanguage: value })}
           />
         ) : null}
+        {engine !== 'offline' ? <ApiKeySection /> : null}
+      </Section>
+
+      <Section title="Nama karakter">
         {series ? (
           <TextField
             label="Nama karakter seri ini"
@@ -101,6 +104,9 @@ export function SettingsScreen({ series }: { series?: string }) {
           onChangeText={(text) => update({ glossary: text })}
           hint="Satu nama per baris, ditulis asli=hasil."
         />
+      </Section>
+
+      <Section title="Terjemahan">
         <Choice
           label="Ukuran huruf terjemahan"
           options={FONT_OPTIONS}
@@ -121,9 +127,9 @@ export function SettingsScreen({ series }: { series?: string }) {
             hint="gemini-3.8-flash paling tepat posisinya. gemini-3.5-flash-lite lebih cepat dan kuotanya lebih longgar, tetapi kotaknya sering meleset."
           />
         ) : null}
-      </View>
+      </Section>
 
-      <View className="gap-4">
+      <Section title="Batas">
         {engine !== 'offline' ? (
           <TextField
             label="Batas permintaan per hari"
@@ -139,9 +145,9 @@ export function SettingsScreen({ series }: { series?: string }) {
           defaultValue={String(maxImagesPerPage)}
           onChangeText={(text) => update({ maxImagesPerPage: toLimit(text) })}
         />
-      </View>
+      </Section>
 
-      <View className="gap-2">
+      <Section title="Data">
         <Button label="Hapus cache terjemahan" variant="secondary" busy={clear.isPending} onPress={() => clear.mutate()} />
         {clear.isSuccess ? <Text className="text-sm text-muted">{clear.data} hasil dihapus.</Text> : null}
         {clear.isError ? <Text className="text-sm text-danger">Cache tidak bisa dihapus. Coba lagi.</Text> : null}
@@ -151,7 +157,7 @@ export function SettingsScreen({ series }: { series?: string }) {
           memperbaiki produk dan bisa dibaca peninjau manusia.
         </Text>
         ) : null}
-      </View>
+      </Section>
     </ScrollView>
   );
 }

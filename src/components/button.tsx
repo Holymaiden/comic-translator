@@ -16,7 +16,7 @@ export function Button({ label, variant = 'primary', busy, disabled, className =
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled, busy }}
       disabled={disabled || busy}
-      className={`min-h-12 flex-row items-center justify-center gap-2 rounded-lg px-4 active:opacity-70 disabled:opacity-50 ${
+      className={`min-h-12 flex-row items-center justify-center gap-2 rounded-xl px-4 active:opacity-70 disabled:opacity-50 ${
         primary ? 'bg-accent' : 'border border-line bg-surface'
       } ${className}`}
       {...props}>
