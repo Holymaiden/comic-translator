@@ -32,7 +32,7 @@ export async function readBubbles(
   }));
 }
 
-/** ponytail: the original colors are not sampled; bubbles are nearly always black on white. */
+/** the original colors are not sampled; bubbles are nearly always black on white. */
 export const plainBlock = ({ box_2d, original }: Bubble, text: string): GeminiBlock => ({
   box_2d,
   original,

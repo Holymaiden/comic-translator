@@ -145,7 +145,7 @@ const script = String.raw`
       item.nodes.forEach(function (node) {
         var b = node.rect, w = b.w * r.width, h = b.h * r.height, x = b.x * r.width;
         /* Vertical source text gives tall, narrow boxes that horizontal text cannot use.
-           ponytail: fixed widening ratio, replace with bubble detection if it covers artwork. */
+           fixed widening ratio, replace with bubble detection if it covers artwork. */
         /* The floor keeps a single long word from being cut off. */
         var wide = Math.max(h > w * 1.6 ? Math.min(h * 0.75, r.width) : w, r.width * 0.16);
         var origin = x;

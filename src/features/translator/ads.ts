@@ -1,4 +1,4 @@
-/** ponytail: a short list of common ad networks, not a filter list; a WebView cannot block every request. */
+/** a short list of common ad networks, not a filter list; a WebView cannot block every request. */
 const AD_HOSTS = [
   'doubleclick.net',
   'googlesyndication.com',

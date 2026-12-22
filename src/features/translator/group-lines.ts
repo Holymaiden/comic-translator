@@ -21,7 +21,7 @@ function near(a: Line, b: Line) {
 
 /**
  * OCR returns separate columns and rows; touching ones belong to one bubble.
- * ponytail: proximity only, so two bubbles that nearly touch merge; needs bubble detection to fix.
+ * proximity only, so two bubbles that nearly touch merge; needs bubble detection to fix.
  */
 export function groupLines(lines: Line[]): Group[] {
   const groups: Line[][] = [];
