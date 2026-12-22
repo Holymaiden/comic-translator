@@ -45,7 +45,11 @@ const toLimit = (text: string) => Math.min(9999, Number(text.replace(/\D/g, ''))
 export function SettingsScreen({ series }: { series?: string }) {
   const insets = useSafeAreaInsets();
   const { engine, sourceLanguage, glossary, seriesGlossaries, fontSize, language, model, dailyBudget, maxImagesPerPage, usage, update, learnedNames } = useSettings();
-  const clear = useMutation({ mutationFn: clearCache });
+  const clear = useMutation({
+    mutationFn: clearCache,
+    // Names picked up while reading are part of what may have gone wrong.
+    onSuccess: () => update({ learnedNames: {} }),
+  });
   const usedToday = usage.day === quotaDay() ? usage.count : 0;
 
   return (
@@ -148,7 +152,7 @@ export function SettingsScreen({ series }: { series?: string }) {
       </Section>
 
       <Section title="Data">
-        <Button label="Hapus cache terjemahan" variant="secondary" busy={clear.isPending} onPress={() => clear.mutate()} />
+        <Button label="Hapus cache dan nama otomatis" variant="secondary" busy={clear.isPending} onPress={() => clear.mutate()} />
         {clear.isSuccess ? <Text className="text-sm text-muted">{clear.data} hasil dihapus.</Text> : null}
         {clear.isError ? <Text className="text-sm text-danger">Cache tidak bisa dihapus. Coba lagi.</Text> : null}
         {engine !== 'offline' ? (

@@ -58,9 +58,12 @@ function ask<T>({ client, spend, signal }: Shared, queryKey: unknown[], request:
       if (!spend()) throw new BudgetError('Daily budget reached');
       return request();
     },
-    // Per-minute rate limits and server hiccups clear up; a bad key or blocked page does not.
+    // Server hiccups clear up. A used-up quota rarely does, so it is tried once more and then handed
+    // to the on-device engine. A bad key or blocked page is never retried.
     retry: (failures, error) =>
-      !signal.aborted && failures < 3 && error instanceof GeminiError && ['quota', 'server'].includes(error.kind),
+      !signal.aborted &&
+      error instanceof GeminiError &&
+      failures < (error.kind === 'server' ? 3 : error.kind === 'quota' ? 1 : 0),
     retryDelay: (attempt) => Math.min(5000 * 2 ** attempt, 30_000),
     staleTime: Infinity,
   });
@@ -201,8 +204,9 @@ async function translateByBubble(options: Shared, sources: Source[]): Promise<(O
         return toBlocks([{ ...plain, background, color, original: original || bubble.original }], tile, height);
       });
       results[page.index] = blocks;
-      // A page with a hole in it is asked again on the next visit.
+      // A page with a hole in it is asked again on the next visit, so the answer in memory goes too.
       if (complete) await writeCache(page.key, blocks);
+      else client.removeQueries({ queryKey: ['bubbles', keys] });
     }
     return results;
   } finally {

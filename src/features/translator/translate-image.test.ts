@@ -140,4 +140,18 @@ describe('translateImage', () => {
     await run();
     expect(calls).toBe(2);
   });
+
+  test('a page with a hole is asked again at once, even with the answer still in memory', async () => {
+    const client = new QueryClient();
+    const once = () =>
+      translateImages(
+        { client, apiKey: 'k', model: 'm', language: 'id', ocr: 'ja', textOnly: true, spend: () => true, signal: new AbortController().signal },
+        [{ url: 'https://a.com/h.jpg', context: { referer: '', userAgent: '' } }],
+      );
+    reply = [];
+    await once();
+    reply = [{ id: 0, text: 'Halo' }];
+    const [second] = await once();
+    expect((second as { text: string }[])[0].text).toBe('Halo');
+  });
 });

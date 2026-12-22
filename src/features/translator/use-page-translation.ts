@@ -5,6 +5,7 @@ import type { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { FONT_SCALES, TEXT_MODEL, useSettings } from '@/stores/settings';
 
 import { readApiKey } from './api-key';
+import { failureReason } from './failure';
 import { GeminiError } from './gemini';
 import { parsePageMessage } from './messages';
 import { OVERLAY_SCRIPT } from './overlay-script';
@@ -20,6 +21,8 @@ export type TranslationStatus = {
   hidden: boolean;
   /** Quota ran out, so the rest was translated on the device. */
   fallback: boolean;
+  /** Why the last failed image failed. */
+  reason?: string;
   problem: 'no-key' | 'key' | 'model' | 'offline' | null;
 };
 
@@ -131,7 +134,7 @@ export function usePageTranslation(webView: RefObject<WebView<object> | null>, p
             : result instanceof GeminiError && (result.kind === 'key' || result.kind === 'model')
               ? result.kind
               : null;
-        setStatus((s) => ({ ...s, failed: s.failed + 1, problem: fatal ?? s.problem }));
+        setStatus((s) => ({ ...s, failed: s.failed + 1, problem: fatal ?? s.problem, reason: failureReason(result) }));
         if (fatal) {
           current.jobs = [];
           current.active = false;

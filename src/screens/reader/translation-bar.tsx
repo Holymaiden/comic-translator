@@ -12,11 +12,11 @@ const PROBLEMS = {
   offline: 'Terjemahan di perangkat gagal. Sambungkan internet untuk mengunduh model bahasa, lalu coba lagi.',
 };
 
-function message({ phase, done, failed, total, problem }: TranslationStatus) {
+function message({ phase, done, failed, total, problem, reason }: TranslationStatus) {
   if (problem) return PROBLEMS[problem];
   if (phase === 'working') return total ? `Menerjemahkan ${Math.min(done + failed + 1, total)} dari ${total} gambar` : 'Mencari gambar komik';
   if (total === 0) return 'Tidak ada gambar komik yang ditemukan di halaman ini.';
-  if (failed) return `${done} gambar diterjemahkan, ${failed} gagal.`;
+  if (failed) return `${done} gambar diterjemahkan, ${failed} gagal: ${reason}.`;
   return `${done} gambar diterjemahkan.`;
 }
 
