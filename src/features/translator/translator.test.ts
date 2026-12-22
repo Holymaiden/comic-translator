@@ -59,7 +59,7 @@ describe('untrusted input', () => {
 describe('translateCrops', () => {
   test('lines answers up by id and marks the unanswered', async () => {
     const realFetch = globalThis.fetch;
-    const answer = [{ id: 1, text: ' Dua ', original: '二' }, { id: 9, text: 'x' }, { nope: true }];
+    const answer = [{ id: 0, text: '一です' }, { id: 1, text: ' Dua ', original: '二' }, { id: 9, text: 'x' }, { nope: true }];
     globalThis.fetch = (async () =>
       Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(answer) }] } }] })) as unknown as typeof fetch;
     try {
