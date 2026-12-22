@@ -90,8 +90,9 @@ export function ReaderScreen({ url }: { url: string }) {
           webView.current?.injectJavaScript(OVERLAY_SCRIPT);
         }}
         onError={() => setFailed(true)}
-        // Pages may only navigate to web addresses; popups are dropped.
-        originWhitelist={['http://*', 'https://*']}
+        // Pages may only navigate to web addresses; popups are dropped. The whitelist stays open because
+        // the library hands anything outside it to other apps, which lets ads launch them.
+        originWhitelist={['*']}
         onShouldStartLoadWithRequest={(request) => /^(https?|about):/i.test(request.url) && !isAdUrl(request.url)}
         setSupportMultipleWindows
         onOpenWindow={() => {}}

@@ -164,4 +164,20 @@ describe('overlay script', () => {
     ct().stop();
     expect(document.querySelector('div[translate="no"]')).toBeNull();
   });
+
+  test('says so when the site forbids reading its canvas', () => {
+    Object.assign((window as any).HTMLCanvasElement.prototype, {
+      getContext: () => {
+        throw new TypeError('locked');
+      },
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 900;
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 360 }) as DOMRect;
+    document.body.appendChild(canvas);
+    ct().start();
+    ct().start();
+    expect(posted).toHaveLength(1);
+    expect(posted[0].locked).toBe(true);
+  });
 });

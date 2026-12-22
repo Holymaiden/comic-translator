@@ -27,6 +27,8 @@ const script = String.raw`
       }
       return varied ? 'canvas:' + (hash >>> 0).toString(36) : null;
     } catch (error) {
+      /* The site forbids reading this canvas; that is its choice, the reader is told. */
+      canvas.__ctLocked = true;
       return null;
     }
   }
@@ -56,10 +58,16 @@ const script = String.raw`
     return !above || above === img || (above.tagName !== 'IMG' && above.tagName !== 'CANVAS');
   }
 
+  var told = false;
   function scanCanvases() {
     document.querySelectorAll('canvas').forEach(function (canvas) {
       if (canvas.width < 400 || canvas.height < 400 || canvas.getBoundingClientRect().width < 200) return;
       canvas.__ctSignature = signature(canvas);
+      if (canvas.__ctLocked && !told) {
+        told = true;
+        window.ReactNativeWebView.postMessage(JSON.stringify(
+          { type: 'ct:images', userAgent: navigator.userAgent, images: [], locked: true }));
+      }
     });
     prune();
     document.querySelectorAll('canvas').forEach(function (canvas) {
@@ -256,6 +264,7 @@ const script = String.raw`
       layer = null;
       items.clear();
       ids = new WeakMap();
+      told = false;
     },
     render: function (id, blocks) {
       prune();

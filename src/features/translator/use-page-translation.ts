@@ -23,6 +23,8 @@ export type TranslationStatus = {
   fallback: boolean;
   /** Why the last failed image failed. */
   reason?: string;
+  /** The site does not allow its pictures to be read. */
+  locked?: boolean;
   problem: 'no-key' | 'key' | 'model' | 'offline' | null;
 };
 
@@ -168,6 +170,7 @@ export function usePageTranslation(webView: RefObject<WebView<object> | null>, p
       const current = run.current;
       const message = current.active ? parsePageMessage(event.nativeEvent.data) : null;
       if (!message) return;
+      if (message.locked) return setStatus((s) => ({ ...s, locked: true }));
 
       const ahead = !!message.prefetch;
       const room = ahead ? Infinity : useSettings.getState().maxImagesPerPage - current.seen;

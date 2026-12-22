@@ -4,6 +4,8 @@ const pageMessage = z.object({
   type: z.literal('ct:images'),
   /** Pictures of pages not yet opened: translate and cache, draw nothing. */
   prefetch: z.boolean().optional(),
+  /** The page has a comic canvas it does not let anyone read. */
+  locked: z.boolean().optional(),
   userAgent: z.string().max(500),
   images: z
     .array(
