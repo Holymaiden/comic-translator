@@ -1,56 +1,78 @@
-# Welcome to your Expo app 👋
+# Penerjemah Komik
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Android app that opens a comic page in a built-in browser and draws Indonesian or English
+translations over the speech bubbles, using your own Gemini API key.
 
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Run
 
 ```bash
-npm run reset-project
+pnpm install
+pnpm android
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Then open Settings in the app and paste a key from <https://aistudio.google.com>.
 
-### Other setup steps
+## Check
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```bash
+pnpm test        # unit tests
+pnpm typecheck
+pnpm lint
+```
 
-## Learn more
+### End to end (Maestro, Android emulator)
 
-To learn more about developing your project with Expo, look at the following resources:
+The flows use a local fixture server that serves a comic page and a fake Gemini API, so they cost
+no quota. Start an emulator, then in two terminals:
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+pnpm e2e:server
+```
 
-## Join the community
+```bash
+EXPO_PUBLIC_E2E_ORIGIN=http://10.0.2.2:4599 pnpm android
+```
 
-Join our community of developers creating universal apps.
+With the app running, `pnpm e2e`. The variable is ignored by release builds.
+Restart Metro without it before using real sites.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Layout
+
+```
+src/app                  routes only (Expo Router)
+src/screens              screen bodies: home, reader, settings
+src/components           shared UI: button, icon button, text field
+src/features/translator  queue, Gemini client, image handling, page overlay script, cache
+src/stores               persisted settings (zustand)
+e2e, .maestro            fixture server and end-to-end flows
+```
+
+Stack: Expo, Expo Router, Uniwind (Tailwind 4), TanStack Query, zustand, zod.
+
+## Flow
+
+The reader injects `overlay-script.ts` into the page. It reports comic-sized images; the app
+downloads each one, cuts very tall strips into tiles, sends them to Gemini, caches the result by
+image hash, and posts the boxes back to the page, which draws them without modifying the images.
+
+## Not supported yet
+
+Sites that render pages to a canvas or scramble image pieces, inpainting of text
+over artwork, and a bundled comic font.
+
+## Translation engines
+
+Chosen in Pengaturan.
+
+- **Gambar (Gemini):** needs an API key. Translates speech bubbles and narration boxes only.
+- **Teks (Gemini):** ML Kit reads the text on the device and only the lines go to Gemini. Needs an API key;
+  boxes come from the OCR, so a fast model such as `gemini-3.5-flash-lite` is enough.
+- **Di HP:** Google ML Kit OCR and translation, no key or quota, images stay on the device. The source
+  language (Japanese or Chinese) is set by hand. Each language model (about 30 MB) downloads on first use.
+  Names and vertical text are often wrong, text outside bubbles is translated too, and boxes are always
+  white with black text. Needs a development build (native module).
+
+Translations are cached on the device for 7 days, so returning to a page costs no request.
+
+On sites set to translate automatically, numbered readers (`/1/`, `/2/`, ...) have the next three pages
+translated in the background.

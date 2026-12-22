@@ -1,0 +1,13 @@
+# Readers that show pages through blob: addresses (MangaDex style) are translated too.
+appId: com.fihaa.comictranslator
+---
+- runFlow: 01-setup.yaml
+- openLink: "comictranslator://reader?url=http%3A%2F%2F10.0.2.2%3A4599%2Fblob"
+- extendedWaitUntil:
+    visible: "Terjemahkan halaman ini"
+    timeout: 30000
+- tapOn: "Terjemahkan halaman ini"
+- extendedWaitUntil:
+    visible: "2 gambar diterjemahkan."
+    timeout: 60000
+- assertVisible: "Halo dunia"

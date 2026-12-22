@@ -1,0 +1,16 @@
+# Without a key the reader explains what to do and links to settings.
+appId: com.fihaa.comictranslator
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Alamat halaman komik"
+    timeout: 240000
+- openLink: "comictranslator://reader?url=http%3A%2F%2F10.0.2.2%3A4599%2Fchapter"
+- extendedWaitUntil:
+    visible: "Terjemahkan halaman ini"
+    timeout: 30000
+- tapOn: "Terjemahkan halaman ini"
+- assertVisible: "Kunci API belum diisi."
+- tapOn: "Buka Pengaturan"
+- assertVisible: "Kunci Gemini API"

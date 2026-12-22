@@ -1,0 +1,26 @@
+# First run: missing key notice, address validation, rejected key, accepted key.
+appId: com.fihaa.comictranslator
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Isi kunci API"
+    timeout: 240000
+- tapOn: "Alamat halaman komik"
+- inputText: "abc"
+- pressKey: Enter
+- assertVisible: "Masukkan alamat web.*"
+- tapOn: "Isi kunci API"
+- tapOn: "Kunci Gemini API"
+- inputText: "salah"
+# Tapping plain text closes the keyboard; hideKeyboard acts as Back and leaves the screen.
+- tapOn: "Dibuat di aistudio.*"
+- tapOn: "Simpan dan uji kunci"
+- assertVisible: "Kunci ditolak.*"
+- tapOn: "Kunci Gemini API"
+- eraseText
+- inputText: "e2e-key"
+# Tapping plain text closes the keyboard; hideKeyboard acts as Back and leaves the screen.
+- tapOn: "Dibuat di aistudio.*"
+- tapOn: "Simpan dan uji kunci"
+- assertVisible: "Kunci tersimpan dan berfungsi."

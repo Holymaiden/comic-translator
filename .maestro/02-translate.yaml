@@ -1,0 +1,22 @@
+# Main path: open a chapter, translate, show original, show translation, find it in history.
+appId: com.fihaa.comictranslator
+---
+- runFlow: 01-setup.yaml
+- openLink: "comictranslator://reader?url=http%3A%2F%2F10.0.2.2%3A4599%2Fchapter"
+- extendedWaitUntil:
+    visible: "Terjemahkan halaman ini"
+    timeout: 30000
+- tapOn: "Terjemahkan halaman ini"
+- extendedWaitUntil:
+    visible: "2 gambar diterjemahkan."
+    timeout: 60000
+- assertVisible: "Halo dunia"
+- tapOn: "Tampilkan halaman asli"
+- assertNotVisible: "Halo dunia"
+- tapOn: "Tampilkan terjemahan"
+- assertVisible: "Halo dunia"
+- tapOn: "Tutup terjemahan"
+- assertVisible: "Terjemahkan halaman ini"
+- tapOn: "Kembali"
+- assertVisible: "Terakhir dibuka"
+- assertVisible: "10.0.2.2"
