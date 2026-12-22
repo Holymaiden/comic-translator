@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  onnxruntime-react-native@1.24.3:
+    hash: 25d9943e70b7f79d4263d6fc93f7c337f361ccc84671e427dd306dfc46a38a7d
+    path: patches/onnxruntime-react-native@1.24.3.patch
+
 importers:
 
   .:
@@ -82,7 +87,7 @@ importers:
         version: 0.4.4
       onnxruntime-react-native:
         specifier: ^1.24.3
-        version: 1.24.3(react-native@0.88.2(@babel/core@7.29.21)(@react-native/metro-config@0.88.2(@babel/core@7.29.21))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
+        version: 1.24.3(patch_hash=25d9943e70b7f79d4263d6fc93f7c337f361ccc84671e427dd306dfc46a38a7d)(react-native@0.88.2(@babel/core@7.29.21)(@react-native/metro-config@0.88.2(@babel/core@7.29.21))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
       react:
         specifier: 19.3.0
         version: 19.3.0
@@ -7984,7 +7989,7 @@ snapshots:
 
   onnxruntime-common@1.24.3: {}
 
-  onnxruntime-react-native@1.24.3(react-native@0.88.2(@babel/core@7.29.21)(@react-native/metro-config@0.88.2(@babel/core@7.29.21))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0):
+  onnxruntime-react-native@1.24.3(patch_hash=25d9943e70b7f79d4263d6fc93f7c337f361ccc84671e427dd306dfc46a38a7d)(react-native@0.88.2(@babel/core@7.29.21)(@react-native/metro-config@0.88.2(@babel/core@7.29.21))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0):
     dependencies:
       onnxruntime-common: 1.24.3
       react: 19.3.0
