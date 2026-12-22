@@ -28,6 +28,9 @@ mock.module('./offline', () => ({
   translateOnDevice: async () => [{ box_2d: [100, 100, 200, 200], text: 'Offline', background: '#ffffff', color: '#000000' }],
 }));
 
+let detected: object[] | null = null;
+mock.module('./detector', () => ({ detectBubbles: async () => detected }));
+
 const { translateImages, BudgetError } = await import('./translate-image');
 const { clearCache } = await import('./cache');
 
@@ -59,6 +62,7 @@ describe('translateImage', () => {
   beforeEach(() => {
     store.clear();
     reply = halo;
+    detected = null;
     calls = 0;
     deleted = 0;
     size = { width: 800, height: 1200 };
@@ -153,5 +157,13 @@ describe('translateImage', () => {
     reply = [{ id: 0, text: 'Halo' }];
     const [second] = await once();
     expect((second as { text: string }[])[0].text).toBe('Halo');
+  });
+
+  test('with the detector, the balloon outline comes back with the text', async () => {
+    detected = [{ textBox: [100, 100, 200, 200], bubble: { box: [50, 50, 250, 250], outline: [[0, 0], [100, 0], [50, 100]] } }];
+    reply = [{ id: 0, text: 'Halo' }];
+    const [block] = await run(() => true, { ocr: 'ja', textOnly: true });
+    expect(block.bubble?.rect.w).toBeCloseTo(0.2);
+    expect(block.bubble?.outline).toHaveLength(3);
   });
 });

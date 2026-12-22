@@ -41,7 +41,7 @@ const script = String.raw`
   function prune() {
     items.forEach(function (item, id) {
       if (item.img.isConnected && source(item.img) === item.url) return;
-      item.nodes.forEach(function (n) { n.el.remove(); });
+      item.nodes.forEach(function (n) { n.el.remove(); if (n.paint) n.paint.remove(); });
       items.delete(id);
       ids.delete(item.img);
     });
@@ -142,11 +142,25 @@ const script = String.raw`
         var wide = Math.max(h > w * 1.6 ? Math.min(h * 0.75, r.width) : w, r.width * 0.16);
         var origin = x;
         x = Math.max(0, Math.min(r.width - wide, x - (wide - w) / 2));
+        var y = b.y * r.height;
+        if (node.paint) {
+          /* The whole balloon is painted, and the text gets the roomy middle of it. */
+          var a = node.balloon, p = node.paint.style;
+          p.left = (r.left - base.left + a.x * r.width) + 'px';
+          p.top = (r.top - base.top + a.y * r.height) + 'px';
+          p.width = (a.w * r.width) + 'px';
+          p.height = (a.h * r.height) + 'px';
+          p.display = seen && r.width && r.height ? 'block' : 'none';
+          wide = Math.max(a.w * r.width * 0.74, w);
+          h = Math.max(a.h * r.height * 0.7, h);
+          x = (a.x + a.w / 2) * r.width - wide / 2;
+          y = (a.y + a.h / 2) * r.height - h / 2;
+        }
         var s = node.el.style;
         /* The model boxes the characters tightly; a small margin hides their edges. */
-        var pad = Math.max(2, r.width * 0.008);
+        var pad = node.paint ? 0 : Math.max(2, r.width * 0.008);
         s.left = (r.left - base.left + x - pad) + 'px';
-        s.top = (r.top - base.top + b.y * r.height - pad) + 'px';
+        s.top = (r.top - base.top + y - pad) + 'px';
         var size = Math.round(wide) + 'x' + Math.round(h);
         s.width = (wide + pad * 2) + 'px';
         s.height = (h + pad * 2) + 'px';
@@ -252,7 +266,14 @@ const script = String.raw`
         box.style.cssText = 'position:absolute;box-sizing:border-box;align-items:center;justify-content:center;' +
           'overflow:hidden;background-repeat:no-repeat;padding:2px;text-align:center;line-height:1.15;' +
           'font-family:"Comic Neue","Comic Sans MS",sans-serif;font-weight:700';
-        box.style.backgroundImage = 'linear-gradient(' + block.background + ',' + block.background + ')';
+        var paint = null;
+        if (block.bubble) {
+          paint = document.createElement('div');
+          paint.style.cssText = 'position:absolute;background:' + block.background + ';clip-path:polygon(' +
+            block.bubble.outline.map(function (point) { return Number(point[0]) + '% ' + Number(point[1]) + '%'; }).join(',') + ')';
+          paint.style.visibility = visible ? 'visible' : 'hidden';
+          layer.appendChild(paint);
+        } else box.style.backgroundImage = 'linear-gradient(' + block.background + ',' + block.background + ')';
         /* Halo keeps letters readable where they spill over artwork. */
         var halo = '0 0 2px ' + block.background;
         box.style.textShadow = [halo, halo, halo, halo].join(',');
@@ -262,7 +283,7 @@ const script = String.raw`
         text.style.cssText = 'display:block;max-width:100%';
         box.appendChild(text);
         layer.appendChild(box);
-        var node = { el: box, rect: block.rect, size: '' };
+        var node = { el: box, rect: block.rect, size: '', paint: paint, balloon: block.bubble && block.bubble.rect };
         if (block.original) {
           /* Tap to compare with the original; the tap must not turn the page. */
           box.style.pointerEvents = 'auto';
@@ -288,7 +309,10 @@ const script = String.raw`
     setVisible: function (value) {
       visible = value;
       items.forEach(function (item) {
-        item.nodes.forEach(function (node) { node.el.style.visibility = value ? 'visible' : 'hidden'; });
+        item.nodes.forEach(function (node) {
+          node.el.style.visibility = value ? 'visible' : 'hidden';
+          if (node.paint) node.paint.style.visibility = value ? 'visible' : 'hidden';
+        });
       });
     }
   };

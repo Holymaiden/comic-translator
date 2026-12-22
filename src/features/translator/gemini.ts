@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { testOrigin } from './test-origin';
 
 /** Bump when the prompt or block shape changes, so old cached results are not reused. */
-export const PROMPT_VERSION = 8;
+export const PROMPT_VERSION = 9;
 
 export const LANGUAGES = { id: 'Indonesian', en: 'English' } as const;
 export type Language = keyof typeof LANGUAGES;

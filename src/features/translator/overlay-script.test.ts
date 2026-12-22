@@ -151,4 +151,17 @@ describe('overlay script', () => {
     expect(posted).toHaveLength(2);
     expect(posted[1].images[0].url).not.toBe(posted[0].images[0].url);
   });
+
+  test('a block with a balloon paints its outline behind the text', () => {
+    addImage('https://cdn.example.com/page1.jpg', 900);
+    ct().start();
+    ct().render(posted[0].images[0].id, [{ ...block, bubble: { rect: { x: 0, y: 0, w: 0.5, h: 0.5 }, outline: [[0, 0], [100, 0], [50, 100]] } }]);
+    const [paint, text] = boxes();
+    expect(paint.style.cssText).toContain('polygon(0% 0%');
+    expect(text.style.backgroundImage).toBeFalsy();
+    ct().setVisible(false);
+    expect(paint.style.visibility).toBe('hidden');
+    ct().stop();
+    expect(document.querySelector('div[translate="no"]')).toBeNull();
+  });
 });

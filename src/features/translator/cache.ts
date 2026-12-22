@@ -3,7 +3,15 @@ import Storage from 'expo-sqlite/kv-store';
 import { PROMPT_VERSION, type Language } from './gemini';
 import type { Rect } from './geometry';
 
-export type OverlayBlock = { rect: Rect; text: string; original?: string; background: string; color: string };
+export type OverlayBlock = {
+  rect: Rect;
+  text: string;
+  original?: string;
+  background: string;
+  color: string;
+  /** The balloon around the text: painted over as a whole, along its outline. */
+  bubble?: { rect: Rect; outline: [number, number][] };
+};
 
 const PREFIX = 'tr:';
 /** Results are temporary: long enough to reread a chapter, short enough not to pile up. */

@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 
 import { cacheKey, readCache, writeCache, type OverlayBlock } from './cache';
 import { GeminiError, translateCrops, translateTile, type CropLine, type GeminiBlock, type Language } from './gemini';
+import { detectBubbles, type Detected } from './detector';
 import { tilesFor, toImageRect, type Tile } from './geometry';
 import { cropToBase64, downloadImage, imageSize, saveImage, tileToJpeg, type PageContext } from './image-file';
 import { plainBlock, readBubbles, translateOnDevice, type Bubble, type SourceLanguage } from './offline';
@@ -112,7 +113,7 @@ async function translateWhole(options: Shared, source: Source): Promise<OverlayB
   }
 }
 
-type Cut = { tile: Tile; height: number; bubble: Bubble; jpegBase64: string };
+type Cut = { tile: Tile; height: number; bubble: Bubble; balloon?: Detected['bubble']; jpegBase64: string };
 
 /** Pages being read by a request that is still running, so a page opened meanwhile is not paid for twice. */
 const running = new Map<string, Promise<unknown>>();
@@ -143,8 +144,13 @@ async function translateByBubble(options: Shared, sources: Source[]): Promise<(O
           for (const tile of tilesFor(width, height)) {
             const image = await tileToJpeg(file.uri, width, tile);
             try {
-              for (const bubble of await readBubbles(image, ocr!, glossary)) {
-                cuts.push({ tile, height, bubble, jpegBase64: await cropToBase64(image, bubble.box_2d) });
+              // The detector is the better finder; OCR stands in when the build does not have it.
+              const detected = await detectBubbles(image.uri);
+              const places = detected
+                ? detected.map((d) => ({ bubble: { text: '', original: '', box_2d: d.textBox }, balloon: d.bubble }))
+                : (await readBubbles(image, ocr!, glossary)).map((bubble) => ({ bubble, balloon: undefined }));
+              for (const place of places) {
+                cuts.push({ tile, height, ...place, jpegBase64: await cropToBase64(image, place.bubble.box_2d) });
               }
             } finally {
               image.delete();
@@ -195,13 +201,16 @@ async function translateByBubble(options: Shared, sources: Source[]): Promise<(O
     let next = 0;
     for (const page of pages) {
       let complete = true;
-      const blocks = page.cuts.flatMap(({ tile, height, bubble }) => {
+      const blocks = page.cuts.flatMap(({ tile, height, bubble, balloon }) => {
         const line = answers[next++];
         if (!line) complete = false;
         if (!line?.text) return [];
         const { text, original, background, color } = line;
         const plain = plainBlock(bubble, text);
-        return toBlocks([{ ...plain, background, color, original: original || bubble.original }], tile, height);
+        const blocks = toBlocks([{ ...plain, background, color, original: original || bubble.original }], tile, height);
+        // The balloon may reach past the slice that owns its text.
+        const rect = balloon && toImageRect(balloon.box, { ...tile, ownFrom: -Infinity, ownTo: Infinity }, height);
+        return rect ? blocks.map((block) => ({ ...block, bubble: { rect, outline: balloon.outline } })) : blocks;
       });
       results[page.index] = blocks;
       // A page with a hole in it is asked again on the next visit, so the answer in memory goes too.
