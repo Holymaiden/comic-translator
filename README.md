@@ -9,7 +9,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Holymaiden/comic-translator/actions/workflows/ci.yml"><img src="https://github.com/Holymaiden/comic-translator/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/platform-Android-3DDC84" alt="Android">
   <img src="https://img.shields.io/badge/Expo-SDK%2058-000020" alt="Expo SDK 58">
 </p>
