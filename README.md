@@ -101,3 +101,7 @@ Untuk bacaan pribadi. Hormati hak cipta, ketentuan situs, dan ketentuan layanan 
 Model deteksi bubble dari
 [ogkalu/comic-text-and-bubble-detector](https://huggingface.co/ogkalu/comic-text-and-bubble-detector)
 (Apache-2.0), lihat [assets/models](assets/models/README.md).
+
+## Lisensi
+
+[MIT](LICENSE). Model deteksi bubble tetap mengikuti lisensinya sendiri (Apache-2.0).
