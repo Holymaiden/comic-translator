@@ -72,5 +72,6 @@
         ]
       }
     }
-  }
+  },
+  "description": "Android comic reader that translates speech bubbles to Indonesian or English while you browse"
 }

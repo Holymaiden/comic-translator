@@ -1,88 +1,104 @@
-# Penerjemah Komik
+<p align="center">
+  <img src="assets/images/icon.png" width="112" alt="Ikon Penerjemah Komik">
+</p>
 
-Android app that opens a comic page in a built-in browser and draws Indonesian or English
-translations over the speech bubbles, using your own Gemini API key.
+<h1 align="center">Penerjemah Komik</h1>
 
-## Run
+<p align="center">
+  Baca komik di web, teks di dalam bubble langsung diterjemahkan ke bahasa Indonesia atau Inggris.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Holymaiden/comic-translator/actions/workflows/ci.yml"><img src="https://github.com/Holymaiden/comic-translator/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/platform-Android-3DDC84" alt="Android">
+  <img src="https://img.shields.io/badge/Expo-SDK%2058-000020" alt="Expo SDK 58">
+</p>
+
+<p align="center">
+  <img src="docs/reader.jpg" width="300" alt="Halaman uji dengan teks Jepang yang sudah diterjemahkan">
+</p>
+
+## Fitur
+
+- Browser bawaan: buka halaman komik, terjemahan digambar di atas bubble. Ketuk bubble untuk melihat teks asli.
+- Deteksi bubble di perangkat (ONNX), teks asli ditutup mengikuti bentuk bubble.
+- Tiga mesin terjemahan, termasuk satu yang berjalan sepenuhnya di HP.
+- Otomatis per situs, dan tiga halaman berikutnya disiapkan di belakang layar.
+- Daftar nama karakter per seri, supaya nama konsisten.
+- Cache 7 hari: membuka ulang halaman tidak memakai kuota.
+- Pindah ke terjemahan di perangkat saat kuota Gemini habis.
+- Pemblokir iklan sederhana. Kunci API disimpan di Keystore perangkat.
+
+## Mesin terjemahan
+
+| Mesin | Cara kerja | Butuh kunci API |
+| --- | --- | --- |
+| **Teks** (disarankan) | Bubble dicari di HP, hanya potongan bubble yang dikirim ke Gemini | Ya |
+| **Gambar** | Seluruh gambar dikirim ke Gemini; paling lambat | Ya |
+| **Di HP** | OCR dan terjemahan ML Kit; gambar tidak keluar dari HP, kualitas lebih rendah | Tidak |
+
+Bahasa sumber yang didukung: Jepang dan Mandarin.
+
+## Menjalankan
+
+Butuh Node 22 ke atas, pnpm, Bun (untuk test), dan Android SDK. Aplikasi memakai modul native,
+jadi tidak bisa dijalankan di Expo Go.
 
 ```bash
 pnpm install
 pnpm android
 ```
 
-Then open Settings in the app and paste a key from <https://aistudio.google.com>.
+Lalu buka Pengaturan di aplikasi dan tempel kunci dari <https://aistudio.google.com>.
 
-## Check
-
-```bash
-pnpm test        # unit tests
-pnpm typecheck
-pnpm lint
-```
-
-### End to end (Maestro, Android emulator)
-
-The flows use a local fixture server that serves a comic page and a fake Gemini API, so they cost
-no quota. Start an emulator, then in two terminals:
-
-```bash
-pnpm e2e:server
-```
-
-```bash
-EXPO_PUBLIC_E2E_ORIGIN=http://10.0.2.2:4599 pnpm android
-```
-
-With the app running, `pnpm e2e`. The variable is ignored by release builds.
-Restart Metro without it before using real sites.
-
-## Layout
-
-```
-src/app                  routes only (Expo Router)
-src/screens              screen bodies: home, reader, settings
-src/components           shared UI: button, icon button, text field
-src/features/translator  queue, Gemini client, image handling, page overlay script, cache
-src/stores               persisted settings (zustand)
-e2e, .maestro            fixture server and end-to-end flows
-```
-
-Stack: Expo, Expo Router, Uniwind (Tailwind 4), TanStack Query, zustand, zod.
-
-## Flow
-
-The reader injects `overlay-script.ts` into the page. It reports comic-sized images; the app
-downloads each one, cuts very tall strips into tiles, sends them to Gemini, caches the result by
-image hash, and posts the boxes back to the page, which draws them without modifying the images.
-
-## Not supported yet
-
-Canvases the page is not allowed to read back (cross-origin) and scrambled image pieces, inpainting
-of text over artwork, a bubble detection model and a bundled comic font.
-
-## Translation engines
-
-Chosen in Pengaturan.
-
-- **Gambar (Gemini):** needs an API key. Translates speech bubbles and narration boxes only.
-- **Teks (Gemini):** ML Kit finds the text on the device; only the cut-out bubbles go to Gemini, which reads
-  and translates them. Read-ahead pages share one request, and names are remembered per series.
-- **Di HP:** Google ML Kit OCR and translation, no key or quota, images stay on the device. The source
-  language (Japanese or Chinese) is set by hand. Each language model (about 30 MB) downloads on first use.
-  Names and vertical text are often wrong, text outside bubbles is translated too, and boxes are always
-  white with black text. Needs a development build (native module).
-
-Translations are cached on the device for 7 days, so returning to a page costs no request.
-
-On sites set to translate automatically, numbered readers (`/1/`, `/2/`, ...) have the next three pages
-translated in the background.
-
-When the Gemini quota or the daily limit runs out, the rest of the page is translated on the device.
-
-## Release build
+### APK rilis
 
 ```bash
 pnpm expo run:android --variant release
 ```
 
-The APK is signed with the debug key: fine for your own phone, not for publishing.
+APK ditandatangani dengan kunci debug: cukup untuk HP sendiri, bukan untuk dipublikasikan di toko aplikasi.
+
+## Pemeriksaan
+
+```bash
+pnpm test
+pnpm typecheck
+pnpm lint
+```
+
+Alur end-to-end di `.maestro/` dan `e2e/` belum diperbarui mengikuti antarmuka terbaru.
+
+## Struktur
+
+```
+src/app                  route (Expo Router)
+src/screens              isi layar: beranda, pembaca, pengaturan
+src/components           komponen UI bersama
+src/features/translator  antrean, klien Gemini, detektor, script overlay, cache
+src/stores               pengaturan tersimpan (zustand)
+assets/models            model detektor bubble
+patches                  perbaikan build untuk onnxruntime-react-native
+```
+
+Teknologi: Expo, Expo Router, Uniwind (Tailwind 4), TanStack Query, zustand, zod, ML Kit, ONNX Runtime.
+
+Pembaca menyuntikkan `overlay-script.ts` ke halaman. Script melaporkan gambar berukuran komik;
+aplikasi mengunduhnya, mencari bubble, menerjemahkan, menyimpan hasil berdasarkan hash gambar,
+lalu mengirim kotak teks kembali ke halaman. Gambar asli tidak diubah.
+
+## Keterbatasan
+
+- Situs yang mengunci gambarnya (canvas yang tidak boleh dibaca) tidak bisa diterjemahkan.
+- Prefetch hanya untuk alamat bernomor (`/1/`, `/2/`) dengan gambar yang sudah tertulis di HTML.
+- Baru diuji di emulator Android, belum di iOS.
+
+## Penggunaan
+
+Untuk bacaan pribadi. Hormati hak cipta, ketentuan situs, dan ketentuan layanan Gemini.
+
+## Kredit
+
+Model deteksi bubble dari
+[ogkalu/comic-text-and-bubble-detector](https://huggingface.co/ogkalu/comic-text-and-bubble-detector)
+(Apache-2.0), lihat [assets/models](assets/models/README.md).
